@@ -357,8 +357,11 @@ function detailRow(i, res, mode, wk, span) {
     const w = t.who[pid] || { name: "Starter", pos: "", nfl: "" }, it = t.items.find(x => x.pid === pid), pts = t.pp[pid] || 0;
     const st = !it ? (pts ? "done" : "no game / out") : it.f >= 1 ? `yet to play · proj. ${f1(it.mu)}` : `playing · +${f1(it.mu)} proj.`;
     return `<li><span>${esc(w.name)} <small>${w.pos && w.pos !== "DEF" ? esc(w.pos) + " · " + esc(w.nfl) + " · " : ""}${st}</small></span><b>${f1(pts)}</b></li>`;
-  }).join("") + t.items.filter(x => x.fut).map(x => `<li><span>${esc(x.name)} <small>not played yet</small></span><b>+${f1(x.mu)}</b></li>`).join("") : "";
-  const players = t ? `<div class="dsec"><div class="dh">${t.items.some(x => x.fut) ? "This game" : "This week"} · ${f1(t.live)} pts${t.items.length ? `, proj. ${f1(projOf(t))}` : ", done"}</div><ul class="pl">${rows}</ul></div>` : "";
+  }).join("") : "";
+  // a week of a two-week game that hasn't been played isn't a player: it's summed up above the list instead
+  const fut = t ? t.items.filter(x => x.fut) : [];
+  const wkLine = fut.length ? `<p class="muted" style="font-size:13px;margin:2px 0 8px">Week ${wk.week} so far: <b>${f1(t.live)}</b> · ${fut.map(x => `${esc(x.name.replace(/\s*\(season avg\.\)/, ""))} not played yet: <b>+${f1(x.mu)}</b> projected (season avg.)`).join(" · ")}</p>` : "";
+  const players = t ? `<div class="dsec"><div class="dh">${t.items.some(x => x.fut) ? "This game" : "This week"} · ${f1(t.live)} pts${t.items.length ? `, proj. ${f1(projOf(t))}` : ", done"}</div>${wkLine}<ul class="pl">${rows}</ul></div>` : "";
   return `<tr class="detail" data-for="${i}"${openRows.has(i) ? "" : " hidden"}><td colspan="${span}"><div class="dwrap">
     <div class="dsec"><div class="dh">Path to the title</div><div class="path">${steps.map(([l, p]) => `<div><small>${l}</small><div class="track"><i style="width:${p * 100}%"></i></div><b>${fpw(p)}</b></div>`).join("")}</div></div>
     ${seeds}${players}</div></td></tr>`;
