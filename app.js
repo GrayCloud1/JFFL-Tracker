@@ -12,6 +12,8 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SIMS = matchMedia("(max-width: 700px)").matches || (navigator.hardwareConcurrency || 8) <= 4 ? Math.min(C.sims, 6000) : C.sims;
 const f1 = x => (+x).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const ord = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+// adds the weekday when the time isn't today ("Thu 9:22 AM")
+const dayT = (t, sec) => (new Date(t).toDateString() === new Date().toDateString() ? "" : new Date(t).toLocaleDateString([], { weekday: "short" }) + " ") + tFmt(t, sec);
 const tFmt = (t, sec) => new Date(t).toLocaleTimeString([], sec ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" });
 const fp = p => p >= 0.9995 ? "✓" : p <= 0.0005 ? "—" : p > 0.995 ? ">99%" : p < 0.005 ? "<1%" : Math.round(p * 100) + "%";
 const fpw = p => p >= 0.9995 ? "100%" : p <= 0.0005 ? "0%" : fp(p);
@@ -394,7 +396,7 @@ function renderTable(res, mode, alive, wk) {
       <td class="oc"><span class="odds${o.champ >= 0.5 ? " fav" : ""}">${amer(o.champ)}</span></td></tr>${detailRow(i, res, mode, wk, span)}`;
   }).join("");
   $("fTitle").textContent = raceAlive ? "Playoff odds" : "Championship odds";
-  $("fCap").textContent = `Tap a team for details · ${SIMS.toLocaleString()} simulations${first ? " · ▲▼ since " + tFmt(hist[0].t) : ""}`;
+  $("fCap").textContent = `Tap a team for details · ${SIMS.toLocaleString()} simulations${first ? " · ▲▼ since " + dayT(hist[0].t) : ""}`;
 }
 $("fBody").addEventListener("click", e => toggleRow(e.target.closest("tr.row")));
 $("fBody").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { const r = e.target.closest("tr.row"); if (r) { e.preventDefault(); toggleRow(r); } } });
@@ -488,7 +490,7 @@ function renderTrend(ids, heading) {
   // only teams that have mattered, biggest first, at most 7 lines
   const sel = ids.filter(i => pts.some(h => (h.m[i] || 0) >= 0.02)).sort((a, b) => (last[b] || 0) - (last[a] || 0)).slice(0, 7);
   if (!sel.length) { $("trend").hidden = true; return; }
-  $("tCap").textContent = pts.length > 1 ? `Since ${tFmt(pts[0].t)} · hover or tap the chart for exact odds` : "Lines fill in as odds change while the page is open";
+  $("tCap").textContent = pts.length > 1 ? `Since ${dayT(pts[0].t)} · hover or tap the chart for exact odds` : "Lines fill in as odds change while the page is open";
   if (!$("trendSvg") || !$("tip")) $("figWrap").innerHTML = `<svg id="trendSvg" role="img" aria-label="Odds over time"></svg><div class="tip" id="tip" hidden></div>`;
   const svg = $("trendSvg"), tip = $("tip");
   const draw = () => {
@@ -502,9 +504,17 @@ function renderTrend(ids, heading) {
     let g = "";
     for (let v = 0; v <= yMax + 1e-9; v += step) g += `<line x1="${l}" x2="${l + iw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"${v ? ' stroke-dasharray="2 4"' : ""}/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${Math.round(v * 100)}%</text>`;
     if (pts.length > 1) {
-      const span = (t1 - t0) / 60000, mins = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480].find(m => span / m <= (narrow ? 3 : 6)) || 720;
-      for (let tt = Math.ceil(t0 / (mins * 60000)) * mins * 60000; tt <= t1; tt += mins * 60000)
-        g += `<line x1="${x(tt)}" x2="${x(tt)}" y1="${t + ih}" y2="${t + ih + 4}" stroke="var(--mute)"/><text x="${x(tt)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--mute)">${tFmt(tt)}</text>`;
+      // time labels for a few hours; one label per day once the chart covers more than about a day
+      const span = (t1 - t0) / 60000, max = narrow ? 3 : 6, ticks = [];
+      if (span > 20 * 60) {
+        const days = [1, 2, 3, 7].find(d => span / 1440 / d <= max) || 14, d = new Date(t0); d.setHours(24, 0, 0, 0);
+        for (; d.getTime() <= t1; d.setDate(d.getDate() + days)) ticks.push([d.getTime(), d.toLocaleDateString([], span <= 6 * 1440 ? { weekday: "short" } : { month: "short", day: "numeric" })]);
+      } else {
+        const st = ([1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 720].find(m => span / m <= max) || 720) * 60000, off = new Date(t0).getTimezoneOffset() * 60000;
+        for (let tt = Math.ceil((t0 - off) / st) * st + off; tt <= t1; tt += st) ticks.push([tt, tFmt(tt)]);
+      }
+      for (const [tt, lb] of ticks)
+        g += `<line x1="${x(tt)}" x2="${x(tt)}" y1="${t + ih}" y2="${t + ih + 4}" stroke="var(--mute)"/><text x="${x(tt)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--mute)">${lb}</text>`;
     }
     sel.slice().reverse().forEach(id => {
       const d = pts.filter(h => h.m[id] != null).map(h => `${x(h.t).toFixed(1)},${y(h.m[id]).toFixed(1)}`);
@@ -526,7 +536,7 @@ function renderTrend(ids, heading) {
       let k = 0, best = 1e9; pts.forEach((h, j) => { const dx = Math.abs(x(h.t) - mx); if (dx < best) { best = dx; k = j; } });
       const h = pts[k], cx = x(h.t), cr = svg.querySelector("#cross"); cr.setAttribute("x1", cx); cr.setAttribute("x2", cx); cr.setAttribute("opacity", ".35");
       tip.hidden = false;
-      tip.innerHTML = `<b>${tFmt(h.t, true)}</b>${sel.slice().sort((a, b) => (h.m[b] || 0) - (h.m[a] || 0)).map(id => `<div><i style="background:${color(id)}"></i>${nm(id)}<span>${fp(h.m[id] || 0)}</span></div>`).join("")}`;
+      tip.innerHTML = `<b>${dayT(h.t, true)}</b>${sel.slice().sort((a, b) => (h.m[b] || 0) - (h.m[a] || 0)).map(id => `<div><i style="background:${color(id)}"></i>${nm(id)}<span>${fp(h.m[id] || 0)}</span></div>`).join("")}`;
       const tw = tip.offsetWidth; let lft = cx + 12; if (lft + tw > W - 4) lft = cx - 12 - tw; tip.style.left = Math.max(4, lft) + "px"; tip.style.top = t + "px";
     };
     const hide = () => { tip.hidden = true; const cr = svg.querySelector("#cross"); cr && cr.setAttribute("opacity", "0"); };
