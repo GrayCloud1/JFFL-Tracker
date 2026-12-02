@@ -376,9 +376,9 @@ function renderTable(res, mode, alive, wk) {
   if (mode !== "race") ids = ids.filter(i => O[i].reach[1] || O[i].final || O[i].champ);
   ids.sort((a, b) => (raceAlive ? O[b].make - O[a].make : 0) || O[b].champ - O[a].champ || O[b].final - O[a].final || O[b].make - O[a].make);
   const first = hist[0] && hist[0].m;
-  const cols = mode === "race" ? ["Make playoffs", "First-round bye", "Make final", "Win title", "Title odds"] : ["Make final", "Win title", "Title odds"];
+  const cols = mode === "race" ? ["Make playoffs", "First-round bye", "Make final", "Win title"] : ["Make final", "Win title"];
   const hideIdx = mode !== "race" ? [] : raceAlive ? [1, 2] : [0, 1];
-  $("fHead").innerHTML = `<tr><th></th><th>Team</th>${cols.map((c, k) => `<th class="${hideIdx.includes(k) ? "hide-s" : ""}${k === cols.length - 1 ? " oc" : ""}">${c}</th>`).join("")}</tr>`;
+  $("fHead").innerHTML = `<tr><th></th><th>Team</th>${cols.map((c, k) => `<th class="${hideIdx.includes(k) ? "hide-s" : ""}">${c}</th>`).join("")}</tr>`;
   const cutAt = raceAlive ? res.P : -1, span = cols.length + 2;
   $("fBody").innerHTML = ids.map((i, k) => {
     const o = O[i], b = base[i];
@@ -392,8 +392,7 @@ function renderTable(res, mode, alive, wk) {
     const out = mode === "race" ? o.make <= 0.0005 : o.champ <= 0.0005 && o.final <= 0.0005;
     return `<tr class="row${out ? " out" : ""}${k === cutAt ? " cut" : ""}${openRows.has(i) ? " open" : ""}" data-id="${i}" tabindex="0" aria-expanded="${openRows.has(i)}"><td class="rk">${k + 1}</td>
       <td class="tm"><div class="team">${mono(i)}<div style="min-width:0"><div class="n">${nm(i)}${d ? `<span class="dl ${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span>` : ""}</div><div class="r">${sub}</div></div><span class="chev" aria-hidden="true">▾</span></div></td>
-      ${cells.map((p, c) => `<td class="${hideIdx.includes(c) ? "hide-s" : ""}">${heat(p, keys[c] + i)}</td>`).join("")}
-      <td class="oc"><span class="odds${o.champ >= 0.5 ? " fav" : ""}">${amer(o.champ)}</span></td></tr>${detailRow(i, res, mode, wk, span)}`;
+      ${cells.map((p, c) => `<td class="${hideIdx.includes(c) ? "hide-s" : ""}">${heat(p, keys[c] + i)}</td>`).join("")}</tr>${detailRow(i, res, mode, wk, span)}`;
   }).join("");
   $("fTitle").textContent = raceAlive ? "Playoff odds" : "Championship odds";
   $("fCap").textContent = `Tap a team for details · ${SIMS.toLocaleString()} simulations${first ? " · ▲▼ since " + dayT(hist[0].t) : ""}`;
@@ -475,19 +474,19 @@ function renderGames(wk, res, title, labels) {
   if (!wk || !wk.pairs.length) { $("matchups").hidden = true; return; }
   $("matchups").hidden = false; $("mTitle").textContent = title;
   const kick = wk.next ? new Date(wk.next) : null;
-  $("mCap").textContent = wk.live?.length ? "Live win probability · projected line" : kick ? `Next kickoff ${kick.toLocaleDateString([], { weekday: "short" })} ${tFmt(kick)} · win probability from projections` : "Win probability · projected line";
+  $("mCap").textContent = wk.live?.length ? "Live win probability" : kick ? `Next kickoff ${kick.toLocaleDateString([], { weekday: "short" })} ${tFmt(kick)} · win probability from projections` : "Win probability";
   const order = wk.pairs.map((p, k) => ({ p, k, done: !wk.teams[p[0]].items.length && !wk.teams[p[1]].items.length })).sort((a, b) => a.done - b.done);
   $("games").innerHTML = order.map(({ p: [a, b], k, done }) => {
     const ta = wk.teams[a], tb = wk.teams[b];
     if (done) return `<div class="card mu fin"><div class="top2"><span>${labels ? labels[k] : "Matchup " + (k + 1)}</span><span>Final</span></div>
       ${[[a, ta, tb], [b, tb, ta]].map(([id, t, u]) => `<div class="fr${t.live >= u.live ? " w" : ""}">${mono(id, "sm")}<span class="n">${nm(id)}</span><b>${f1(t.live)}</b></div>`).join("")}</div>`;
     const p = res.wp[a + "-" + b] ?? .5;
-    const pa = projOf(ta), pb = projOf(tb), favA = pa >= pb, sp = half(Math.abs(pa - pb));
+    const pa = projOf(ta), pb = projOf(tb);
     const side = (id, t, pj, cls) => `<div class="side ${cls}"><span class="n">${nm(id)}</span><span class="sc" ${anim("gs" + id, t.live, "pts")}>${f1(t.live)}</span><span class="pj">${t.items.length ? `proj ${f1(pj)}${left(t) ? ` · ${left(t)} yet to play` : ""}` : "done"}</span></div>`;
     return `<div class="card mu"><div class="top2"><span>${labels ? labels[k] : "Matchup " + (k + 1)}</span><span class="lv">Win probability</span></div>
       ${field(p, color(a), color(b), code(a), code(b), a + "-" + b)}
       <div class="vs">${side(a, ta, pa, "a")}<div class="mid"><span ${anim("gp" + a + "-" + b, Math.max(p, 1 - p))}>${fp(Math.max(p, 1 - p))}</span><br><span style='font-weight:600;font-size:11px'>${esc(code(p >= .5 ? a : b))}</span></div>${side(b, tb, pb, "b")}</div>
-      <div class="line"><span>Spread <b>${esc(code(favA ? a : b))} −${sp}</b></span></div>${impactBox(a, b)}</div>`;
+      ${impactBox(a, b)}</div>`;
   }).join("");
 }
 
