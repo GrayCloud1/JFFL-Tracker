@@ -432,17 +432,27 @@ function renderBracket(res, br, mode, liveWk, round, seedOf, decided) {
   $("bCap").textContent = mode === "race" && !decided ? "Most likely field · % = chance to advance" : mode === "race" ? "% = chance to advance" : "Live games show score · win %; others show chance to advance";
 }
 
-function needle(p, ca, cb) {
-  const cx = 130, cy = 118, R = 100, ang = Math.PI * p, x = cx + 86 * Math.cos(ang), y = cy - 86 * Math.sin(ang);
-  const arc = (a0, a1, col) => { const p0 = [cx + R * Math.cos(a0), cy - R * Math.sin(a0)], p1 = [cx + R * Math.cos(a1), cy - R * Math.sin(a1)];
-    return `<path d="M${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A${R} ${R} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}" fill="none" stroke="${col}" stroke-width="16"/>`; };
-  const ticks = [0.1, 0.25, 0.5, 0.75, 0.9].map(t => { const a = Math.PI * t; return `<line x1="${cx + 110 * Math.cos(a)}" y1="${cy - 110 * Math.sin(a)}" x2="${cx + 118 * Math.cos(a)}" y2="${cy - 118 * Math.sin(a)}" stroke="var(--mute)" stroke-width="1.5"/>`; }).join("");
-  return `<svg class="needle" viewBox="0 0 260 132" role="img" aria-label="Win probability ${Math.round(p * 100)} percent">
-    ${arc(Math.PI, Math.PI / 2, ca)}${arc(Math.PI / 2, 0, cb)}
-    <path d="M${cx - 100} ${cy} A100 100 0 0 1 ${cx + 100} ${cy}" fill="none" stroke="var(--panel)" stroke-width="16" opacity=".55"/>
-    ${ticks}<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round"/>
-    <circle cx="${cx}" cy="${cy}" r="7" fill="var(--ink)"/></svg>`;
+// win probability as a mini football field: end zones in team colors, and the ball sits closer to whoever's winning.
+// The ball slides from where it was on the last refresh.
+const BALL = {};
+function field(p, ca, cb, A, B, key) {
+  // once a game is locked up (100%), the ball goes into the winner's end zone: touchdown
+  const W = 330, ez = 34, fw = W - 2 * ez, td = p >= 0.9995 ? "a" : p <= 0.0005 ? "b" : "";
+  const x = td === "a" ? ez / 2 : td === "b" ? W - ez / 2 : +(ez + (1 - p) * fw).toFixed(1), ox = BALL[key] ?? x; BALL[key] = x;
+  const lead = p >= 0.5 ? A : B, pct = Math.round(Math.max(p, 1 - p) * 100);
+  let lines = ""; for (let k = 1; k < 10; k++) { const lx = ez + k * fw / 10; lines += `<line x1="${lx}" x2="${lx}" y1="6" y2="58" stroke="currentColor" stroke-opacity="${k === 5 ? 0.35 : 0.15}"/>`; }
+  // team names shrink to fit the end zone instead of running off it
+  const ezTxt = (t, cx, rot, ball) => { if (ball) return ""; t = t.toUpperCase().slice(0, 10); const fs = Math.min(9.5, 44 / (t.length * 0.7));
+    return `<text x="${cx}" y="${32 + fs * 0.35}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="800" fill="#fff" transform="rotate(${rot} ${cx} 32)">${esc(t)}</text>`; };
+  const move = !REDUCE && Math.abs(ox - x) > 0.5 ? `<animateTransform attributeName="transform" type="translate" from="${ox} 32" to="${x} 32" dur="0.9s" calcMode="spline" keySplines=".2 .8 .3 1" keyTimes="0;1" fill="freeze"/>` : "";
+  return `<div class="fld"><svg viewBox="0 0 ${W} 64" width="100%" role="img" aria-label="Win probability: ${esc(lead)} ${pct} percent">
+    <rect x="0" y="6" width="${W}" height="52" rx="6" fill="currentColor" fill-opacity=".05"/>
+    <rect x="0" y="6" width="${ez}" height="52" rx="6" fill="${ca}" fill-opacity=".6"/><rect x="${W - ez}" y="6" width="${ez}" height="52" rx="6" fill="${cb}" fill-opacity=".6"/>
+    ${ezTxt(A, ez / 2, -90, td === "a")}${ezTxt(B, W - ez / 2, 90, td === "b")}${lines}
+    <g transform="translate(${x} 32)">${move}<g${td ? ' transform="rotate(90)"' : ""}><ellipse rx="11" ry="7" fill="#8a5a2b" stroke="#fff" stroke-width="1.2"/><path d="M-4 0H4M-2 -2V2M0 -2V2M2 -2V2" stroke="#fff" stroke-width="1"/></g></g></svg>
+    <div class="fcap">${td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Ball rolls toward the leader · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
 }
+document.head.insertAdjacentHTML("beforeend", "<style>.fld{margin:10px 0 6px;color:var(--ink)}.fld svg{display:block}.fcap{text-align:center;font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fcap b{color:var(--ink)}</style>");
 
 document.head.insertAdjacentHTML("beforeend", "<style>.imp{flex-direction:column;gap:8px}.imp .dot{display:none}.imp .ir{display:flex;gap:9px;align-items:flex-start}.imp .ir .mono{flex:none;margin-top:2px}.imp .ir.new{animation:fu 1.8s ease-out}</style>");
 // one "Last play" line per team, so a big play for one side can't be buried by the other side's next play
@@ -475,9 +485,9 @@ function renderGames(wk, res, title, labels) {
     const pa = projOf(ta), pb = projOf(tb), favA = pa >= pb, sp = half(Math.abs(pa - pb));
     const side = (id, t, pj, cls) => `<div class="side ${cls}"><span class="n">${nm(id)}</span><span class="sc" ${anim("gs" + id, t.live, "pts")}>${f1(t.live)}</span><span class="pj">${t.items.length ? `proj ${f1(pj)}${left(t) ? ` · ${left(t)} yet to play` : ""}` : "done"}</span></div>`;
     return `<div class="card mu"><div class="top2"><span>${labels ? labels[k] : "Matchup " + (k + 1)}</span><span class="lv">Win probability</span></div>
-      ${needle(p, color(a), color(b))}
+      ${field(p, color(a), color(b), code(a), code(b), a + "-" + b)}
       <div class="vs">${side(a, ta, pa, "a")}<div class="mid"><span ${anim("gp" + a + "-" + b, Math.max(p, 1 - p))}>${fp(Math.max(p, 1 - p))}</span><br><span style='font-weight:600;font-size:11px'>${esc(code(p >= .5 ? a : b))}</span></div>${side(b, tb, pb, "b")}</div>
-      <div class="line"><span>Spread <b>${esc(code(favA ? a : b))} −${sp}</b></span><span>O/U <b>${half(pa + pb)}</b></span><span>ML <b>${esc(code(a))} ${amer(p)}</b> / <b>${esc(code(b))} ${amer(1 - p)}</b></span></div>${impactBox(a, b)}</div>`;
+      <div class="line"><span>Spread <b>${esc(code(favA ? a : b))} −${sp}</b></span></div>${impactBox(a, b)}</div>`;
   }).join("");
 }
 
