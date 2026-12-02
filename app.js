@@ -431,14 +431,15 @@ function renderBracket(res, br, mode, liveWk, round, seedOf, decided) {
   $("bCap").textContent = mode === "race" && !decided ? "Most likely field · % = chance to advance" : mode === "race" ? "% = chance to advance" : "Live games show score · win %; others show chance to advance";
 }
 
-// win probability as a mini football field: end zones in team colors, and the ball sits closer to whoever's winning.
+// win probability as a mini football field: each team defends the end zone on its side (in its color), and the ball
+// moves toward the trailing team's end zone, like the leader driving to score.
 // The ball slides from where it was on the last refresh.
 const BALL = {};
 function field(p, ca, cb, A, B, key) {
-  // once a game is locked up (100%), the ball goes into the winner's end zone: touchdown
+  // once a game is locked up (100%), the ball goes into the loser's end zone: touchdown
   const W = 330, ez = 34, fw = W - 2 * ez, td = p >= 0.9995 ? "a" : p <= 0.0005 ? "b" : "";
-  const x = td === "a" ? ez / 2 : td === "b" ? W - ez / 2 : +(ez + (1 - p) * fw).toFixed(1), ox = BALL[key] ?? x; BALL[key] = x;
-  const lead = p >= 0.5 ? A : B, pct = Math.round(Math.max(p, 1 - p) * 100);
+  const x = td === "a" ? W - ez / 2 : td === "b" ? ez / 2 : +(ez + p * fw).toFixed(1), ox = BALL[key] ?? x; BALL[key] = x;
+  const lead = p >= 0.5 ? A : B, pct = Math.min(99, Math.round(Math.max(p, 1 - p) * 100)); // 100% only once it's locked up (touchdown)
   let lines = ""; for (let k = 1; k < 10; k++) { const lx = ez + k * fw / 10; lines += `<line x1="${lx}" x2="${lx}" y1="6" y2="58" stroke="currentColor" stroke-opacity="${k === 5 ? 0.35 : 0.15}"/>`; }
   // team names shrink to fit the end zone instead of running off it
   const ezTxt = (t, cx, rot, ball) => { if (ball) return ""; t = t.toUpperCase().slice(0, 10); const fs = Math.min(9.5, 44 / (t.length * 0.7));
@@ -447,9 +448,9 @@ function field(p, ca, cb, A, B, key) {
   return `<div class="fld"><svg viewBox="0 0 ${W} 64" width="100%" role="img" aria-label="Win probability: ${esc(lead)} ${pct} percent">
     <rect x="0" y="6" width="${W}" height="52" rx="6" fill="currentColor" fill-opacity=".05"/>
     <rect x="0" y="6" width="${ez}" height="52" rx="6" fill="${ca}" fill-opacity=".6"/><rect x="${W - ez}" y="6" width="${ez}" height="52" rx="6" fill="${cb}" fill-opacity=".6"/>
-    ${ezTxt(A, ez / 2, -90, td === "a")}${ezTxt(B, W - ez / 2, 90, td === "b")}${lines}
+    ${ezTxt(A, ez / 2, -90, td === "b")}${ezTxt(B, W - ez / 2, 90, td === "a")}${lines}
     <g transform="translate(${x} 32)">${move}<g${td ? ' transform="rotate(90)"' : ""}><ellipse rx="11" ry="7" fill="#8a5a2b" stroke="#fff" stroke-width="1.2"/><path d="M-4 0H4M-2 -2V2M0 -2V2M2 -2V2" stroke="#fff" stroke-width="1"/></g></g></svg>
-    <div class="fcap">${td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Ball rolls toward the leader · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
+    <div class="fcap">${td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Driving to score · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
 }
 document.head.insertAdjacentHTML("beforeend", "<style>.fld{margin:10px 0 6px;color:var(--ink)}.fld svg{display:block}.fcap{text-align:center;font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fcap b{color:var(--ink)}</style>");
 
