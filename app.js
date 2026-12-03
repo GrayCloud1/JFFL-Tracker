@@ -435,22 +435,48 @@ function renderBracket(res, br, mode, liveWk, round, seedOf, decided) {
 // moves toward the trailing team's end zone, like the leader driving to score.
 // The ball slides from where it was on the last refresh.
 const BALL = {};
-function field(p, ca, cb, A, B, key) {
+// the drive from midfield to the ball: twin light rails in the leading team's color, like a light cycle's trail.
+// Sharp-edged, faint at midfield and brightest at the ball, with a soft glow; they stretch along when the ball moves.
+function drive(mid, x, ox, col, gid) {
+  const len = Math.abs(x - mid), anim = !REDUCE && Math.abs(ox - x) > 0.5;
+  if (len < 2) return "";
+  const n = parseInt(col.slice(1), 16), m = v => Math.round(v + (255 - v) * 0.3), lc = `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`;
+  const gx = anim ? `<animate attributeName="x2" from="${ox}" to="${x}" dur="0.9s" calcMode="spline" keySplines=".2 .8 .3 1" keyTimes="0;1" fill="freeze"/>` : "";
+  const ln = (y, w, extra = "") => `<line x1="${mid}" y1="${y}" x2="${x}" y2="${y}" stroke="url(#${gid}g)" stroke-width="${w}" stroke-linecap="butt"${extra}>${gx}</line>`;
+  return `<defs><linearGradient id="${gid}g" gradientUnits="userSpaceOnUse" x1="${mid}" x2="${x}" y1="0" y2="0">${gx}<stop offset="0" stop-color="${lc}" stop-opacity="0"/><stop offset=".55" stop-color="${lc}" stop-opacity=".55"/><stop offset="1" stop-color="${lc}" stop-opacity="1"/></linearGradient>
+      <filter id="${gid}f" filterUnits="userSpaceOnUse" x="0" y="0" width="400" height="64"><feGaussianBlur stdDeviation="2"/></filter></defs>
+    <rect x="${Math.min(mid, x)}" y="27" width="${len}" height="10" fill="url(#${gid}g)" opacity=".18"/>${ln(27, 4, ` filter="url(#${gid}f)" opacity=".6"`)}${ln(37, 4, ` filter="url(#${gid}f)" opacity=".6"`)}${ln(27, 1.5)}${ln(37, 1.5)}`;
+}
+// the leading team's top scorer gets a shout-out under the field; the phrase changes every few minutes, not every refresh
+const QUIPS = ["says you're welcome", "is cooking", "is carrying the team", "says check the scoreboard", "can't be stopped",
+  "is having a day", "says it's not close", "called his shot", "is doing the heavy lifting", "wants the ball", "is putting on a show", "says pay me"];
+function topScorer(t) {
+  let best = null; for (const pid in t.pp) { const w = t.who[pid]; if (w && t.pp[pid] > 0 && (!best || t.pp[pid] > best.pts)) best = { pid, name: w.name, pts: t.pp[pid] }; }
+  return best;
+}
+function quip(star) {
+  let h = Math.floor(Date.now() / 300000); for (const ch of star.pid) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return QUIPS[h % QUIPS.length];
+}
+function field(p, ca, cb, A, B, key, star) {
   // once a game is locked up (100%), the ball goes into the loser's end zone: touchdown
   const W = 330, ez = 34, fw = W - 2 * ez, td = p >= 0.9995 ? "a" : p <= 0.0005 ? "b" : "";
   const x = td === "a" ? W - ez / 2 : td === "b" ? ez / 2 : +(ez + p * fw).toFixed(1), ox = BALL[key] ?? x; BALL[key] = x;
-  const lead = p >= 0.5 ? A : B, pct = Math.min(99, Math.round(Math.max(p, 1 - p) * 100)); // 100% only once it's locked up (touchdown)
+  const aLead = p >= 0.5, lc = aLead ? ca : cb, gid = "st" + key.replace(/\W/g, "");
+  const lead = aLead ? A : B, pct = Math.min(99, Math.round(Math.max(p, 1 - p) * 100)); // 100% only once it's locked up (touchdown)
   let lines = ""; for (let k = 1; k < 10; k++) { const lx = ez + k * fw / 10; lines += `<line x1="${lx}" x2="${lx}" y1="6" y2="58" stroke="currentColor" stroke-opacity="${k === 5 ? 0.35 : 0.15}"/>`; }
   // team names shrink to fit the end zone instead of running off it
   const ezTxt = (t, cx, rot, ball) => { if (ball) return ""; t = t.toUpperCase().slice(0, 10); const fs = Math.min(9.5, 44 / (t.length * 0.7));
     return `<text x="${cx}" y="${32 + fs * 0.35}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="800" fill="#fff" transform="rotate(${rot} ${cx} 32)">${esc(t)}</text>`; };
+  const trail = drive(W / 2, x, ox, lc, gid);
   const move = !REDUCE && Math.abs(ox - x) > 0.5 ? `<animateTransform attributeName="transform" type="translate" from="${ox} 32" to="${x} 32" dur="0.9s" calcMode="spline" keySplines=".2 .8 .3 1" keyTimes="0;1" fill="freeze"/>` : "";
   return `<div class="fld"><svg viewBox="0 0 ${W} 64" width="100%" role="img" aria-label="Win probability: ${esc(lead)} ${pct} percent">
     <rect x="0" y="6" width="${W}" height="52" rx="6" fill="currentColor" fill-opacity=".05"/>
     <rect x="0" y="6" width="${ez}" height="52" rx="6" fill="${ca}" fill-opacity=".6"/><rect x="${W - ez}" y="6" width="${ez}" height="52" rx="6" fill="${cb}" fill-opacity=".6"/>
     ${ezTxt(A, ez / 2, -90, td === "b")}${ezTxt(B, W - ez / 2, 90, td === "a")}${lines}
+    ${trail}
     <g transform="translate(${x} 32)">${move}<g${td ? ' transform="rotate(90)"' : ""}><ellipse rx="11" ry="7" fill="#8a5a2b" stroke="#fff" stroke-width="1.2"/><path d="M-4 0H4M-2 -2V2M0 -2V2M2 -2V2" stroke="#fff" stroke-width="1"/></g></g></svg>
-    <div class="fcap">${td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Driving to score · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
+    <div class="fcap">${star ? `<b>${esc(star.name)}</b> ${quip(star)} · ${f1(star.pts)} pts` : td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Driving to score · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
 }
 document.head.insertAdjacentHTML("beforeend", "<style>.fld{margin:10px 0 6px;color:var(--ink)}.fld svg{display:block}.fcap{text-align:center;font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fcap b{color:var(--ink)}</style>");
 
@@ -485,7 +511,7 @@ function renderGames(wk, res, title, labels) {
     const pa = projOf(ta), pb = projOf(tb);
     const side = (id, t, pj, cls) => `<div class="side ${cls}"><span class="n">${nm(id)}</span><span class="sc" ${anim("gs" + id, t.live, "pts")}>${f1(t.live)}</span><span class="pj">${t.items.length ? `proj ${f1(pj)}${left(t) ? ` · ${left(t)} yet to play` : ""}` : "done"}</span></div>`;
     return `<div class="card mu"><div class="top2"><span>${labels ? labels[k] : "Matchup " + (k + 1)}</span><span class="lv">Win probability</span></div>
-      ${field(p, color(a), color(b), code(a), code(b), a + "-" + b)}
+      ${field(p, color(a), color(b), code(a), code(b), a + "-" + b, topScorer(wk.teams[p >= 0.5 ? a : b]))}
       <div class="vs">${side(a, ta, pa, "a")}<div class="mid"><span ${anim("gp" + a + "-" + b, Math.max(p, 1 - p))}>${fp(Math.max(p, 1 - p))}</span><br><span style='font-weight:600;font-size:11px'>${esc(code(p >= .5 ? a : b))}</span></div>${side(b, tb, pb, "b")}</div>
       ${impactBox(a, b)}</div>`;
   }).join("");
