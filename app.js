@@ -428,7 +428,8 @@ function renderBracket(res, br, mode, liveWk, round, seedOf, decided) {
   $("bk").style.gridTemplateColumns = `repeat(${rounds},minmax(220px,1fr))`;
   $("bk").innerHTML = cols.join("");
   $("bTitle").textContent = mode === "race" && !decided ? "Projected bracket" : "Bracket";
-  $("bCap").textContent = mode === "race" && !decided ? "Most likely field · % = chance to advance" : mode === "race" ? "% = chance to advance" : "Live games show score · win %; others show chance to advance";
+  $("bCap").textContent = (mode === "race" && !decided ? "Most likely field · % = chance to advance" : mode === "race" ? "% = chance to advance" : "Live games show score · win %; others show chance to advance")
+    + (br.some(m => m.unofficial) ? " · Last round's results are from the final scores; Sleeper hasn't posted them yet" : "");
 }
 
 // win probability as a mini football field: each team defends the end zone on its side (in its color), and the ball
@@ -833,6 +834,18 @@ async function refresh() {
       roundWeeks = r => rt === 2 || (rt === 1 && r === maxR) ? 2 : 1;
       const startOf = r => { let w = pws; for (let k = 1; k < r; k++) w += roundWeeks(k); return w; };
       let round = 1; while (round < maxR && curWeek >= startOf(round + 1)) round++;
+      // Sleeper records a round's winners a day or two after it ends. Until then, decide finished rounds from the
+      // final scores (all weeks of the round added up) and move the winners into the next round, so the bracket,
+      // the live games and the odds don't wait on Sleeper.
+      const open = br.filter(m => m.r < round && m.w == null && m.t1 != null && m.t2 != null);
+      if (open.length) {
+        const tot = {};
+        for (const r of new Set(open.map(m => m.r))) for (let k = 0; k < roundWeeks(r); k++)
+          for (const mm of await get(`${S}/league/${C.leagueId}/matchups/${startOf(r) + k}`)) tot[r + ":" + mm.roster_id] = (tot[r + ":" + mm.roster_id] || 0) + (mm.custom_points ?? mm.points ?? 0);
+        for (const m of open) { const a = tot[m.r + ":" + m.t1] || 0, b = tot[m.r + ":" + m.t2] || 0; [m.w, m.l] = a >= b ? [m.t1, m.t2] : [m.t2, m.t1]; m.unofficial = true; }
+        const from = f => { const src = f && br.find(x => x.m === (f.w || f.l)); return src ? (f.w ? src.w : src.l) ?? null : null; };
+        for (const m of br) { if (m.t1 == null && m.t1_from) m.t1 = from(m.t1_from); if (m.t2 == null && m.t2_from) m.t2 = from(m.t2_from); }
+      }
       const rStart = startOf(round), rLen = roundWeeks(round), wIn = Math.min(rLen, Math.max(1, curWeek - rStart + 1));
       wkShown = await liveWeek(L, rStart + wIn - 1);
       const { avg } = standings(L, R);
