@@ -459,10 +459,11 @@ function quip(star) {
   let h = Math.floor(Date.now() / 300000); for (const ch of star.pid) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return QUIPS[h % QUIPS.length];
 }
-function field(p, ca, cb, A, B, key, star) {
+function field(p, ca, cb, A, B, key, star, pre) {
   // once a game is locked up (100%), the ball goes into the loser's end zone: touchdown
-  const W = 330, ez = 34, fw = W - 2 * ez, td = p >= 0.9995 ? "a" : p <= 0.0005 ? "b" : "";
-  const x = td === "a" ? W - ez / 2 : td === "b" ? ez / 2 : +(ez + p * fw).toFixed(1), ox = BALL[key] ?? x; BALL[key] = x;
+  // before kickoff the ball waits at the 50: the odds are only projections until someone plays
+  const W = 330, ez = 34, fw = W - 2 * ez, td = pre ? "" : p >= 0.9995 ? "a" : p <= 0.0005 ? "b" : "";
+  const x = pre ? W / 2 : td === "a" ? W - ez / 2 : td === "b" ? ez / 2 : +(ez + p * fw).toFixed(1), ox = BALL[key] ?? x; BALL[key] = x;
   const aLead = p >= 0.5, lc = aLead ? ca : cb, gid = "st" + key.replace(/\W/g, "");
   const lead = aLead ? A : B, pct = Math.min(99, Math.round(Math.max(p, 1 - p) * 100)); // 100% only once it's locked up (touchdown)
   let lines = ""; for (let k = 1; k < 10; k++) { const lx = ez + k * fw / 10; lines += `<line x1="${lx}" x2="${lx}" y1="6" y2="58" stroke="currentColor" stroke-opacity="${k === 5 ? 0.35 : 0.15}"/>`; }
@@ -477,7 +478,7 @@ function field(p, ca, cb, A, B, key, star) {
     ${ezTxt(A, ez / 2, -90, td === "b")}${ezTxt(B, W - ez / 2, 90, td === "a")}${lines}
     ${trail}
     <g transform="translate(${x} 32)">${move}<g${td ? ' transform="rotate(90)"' : ""}><ellipse rx="11" ry="7" fill="#8a5a2b" stroke="#fff" stroke-width="1.2"/><path d="M-4 0H4M-2 -2V2M0 -2V2M2 -2V2" stroke="#fff" stroke-width="1"/></g></g></svg>
-    <div class="fcap">${star ? `<b>${esc(star.name)}</b> ${quip(star)} · ${f1(star.pts)} pts` : td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Driving to score · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
+    <div class="fcap">${pre ? `Ball's on the 50 until kickoff · <b>${esc(lead)} favored ${pct}%</b>` : star ? `<b>${esc(star.name)}</b> ${quip(star)} · ${f1(star.pts)} pts` : td ? `<b>Touchdown!</b> ${esc(lead)} has it locked up` : `Driving to score · <b>${esc(lead)} ${pct}%</b>`}</div></div>`;
 }
 document.head.insertAdjacentHTML("beforeend", "<style>.fld{margin:10px 0 6px;color:var(--ink)}.fld svg{display:block}.fcap{text-align:center;font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fcap b{color:var(--ink)}</style>");
 
@@ -498,6 +499,8 @@ function impactBox(a, b) {
   return rows ? `<div class="imp">${rows}</div>` : "";
 }
 
+// a team's game has started once one of its starters has played (points on the board or an NFL game under way)
+const started = t => t.live > 0 || t.items.some(i => !i.fut && i.f < 1);
 function renderGames(wk, res, title, labels) {
   if (!wk || !wk.pairs.length) { $("matchups").hidden = true; return; }
   $("matchups").hidden = false; $("mTitle").textContent = title;
@@ -512,7 +515,7 @@ function renderGames(wk, res, title, labels) {
     const pa = projOf(ta), pb = projOf(tb);
     const side = (id, t, pj, cls) => `<div class="side ${cls}"><span class="n">${nm(id)}</span><span class="sc" ${anim("gs" + id, t.live, "pts")}>${f1(t.live)}</span><span class="pj">${t.items.length ? `proj ${f1(pj)}${left(t) ? ` · ${left(t)} yet to play` : ""}` : "done"}</span></div>`;
     return `<div class="card mu"><div class="top2"><span>${labels ? labels[k] : "Matchup " + (k + 1)}</span><span class="lv">Win probability</span></div>
-      ${field(p, color(a), color(b), code(a), code(b), a + "-" + b, topScorer(wk.teams[p >= 0.5 ? a : b]))}
+      ${field(p, color(a), color(b), code(a), code(b), a + "-" + b, topScorer(wk.teams[p >= 0.5 ? a : b]), !started(ta) && !started(tb))}
       <div class="vs">${side(a, ta, pa, "a")}<div class="mid"><span ${anim("gp" + a + "-" + b, Math.max(p, 1 - p))}>${fp(Math.max(p, 1 - p))}</span><br><span style='font-weight:600;font-size:11px'>${esc(code(p >= .5 ? a : b))}</span></div>${side(b, tb, pb, "b")}</div>
       ${impactBox(a, b)}</div>`;
   }).join("");
