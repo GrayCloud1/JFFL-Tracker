@@ -124,7 +124,10 @@ async function liveWeek(L, week) {
       who[pid] = { name, last: pl.last_name || "", fi: (pl.first_name || "")[0] || "", nfl, pos: pl.position || "" };
       if (f > 0 && mu > 0) items.push({ nfl, mu: mu * f, sd: 0.62 * mu * Math.sqrt(f), name, pos: pl.position || "", f, pid });
     });
-    teams[m.roster_id] = { live: m.custom_points ?? m.points ?? 0, items, pp, who, rem };
+    // starters in Sleeper's lineup order (QB, RB, ... K, DEF). Object keys can't be trusted for this:
+    // numeric player IDs get sorted by number, which put kickers on top.
+    const order = (m.starters || []).filter(pid => pid && pid !== "0");
+    teams[m.roster_id] = { live: m.custom_points ?? m.points ?? 0, items, pp, who, rem, order };
   }
   return { week, teams, pairs: pairsOf(mus), live: clock.live, plays: clock.plays, next: clock.next, events: clock.events };
 }
@@ -355,7 +358,7 @@ function detailRow(i, res, mode, wk, span) {
   const steps = mode === "race" ? [["Make playoffs", o.make], ...(res.byes ? [["First-round bye", o.bye]] : []), ...later, ["Win title", o.champ]] : [...later, ["Win title", o.champ]];
   const seeds = mode === "race" && o.make > 0.0005 ? `<div class="dsec"><div class="dh">Seed chances</div><div class="seeds">${o.seeds.map((p, s) => `<div><span style="height:${Math.max(2, p * 46)}px"></span><b>${s + 1}</b><small>${p >= .005 ? Math.round(p * 100) + "%" : ""}</small></div>`).join("")}</div></div>` : "";
   // every starter with their points so far; players still to play also show what they're projected to add
-  const rows = t ? Object.keys(t.pp).map(pid => {
+  const rows = t ? (t.order || Object.keys(t.pp)).map(pid => {
     const w = t.who[pid] || { name: "Starter", pos: "", nfl: "" }, it = t.items.find(x => x.pid === pid), pts = t.pp[pid] || 0;
     const st = !it ? (pts ? "done" : "no game / out") : it.f >= 1 ? `yet to play · proj. ${f1(it.mu)}` : `playing · +${f1(it.mu)} proj.`;
     return `<li><span>${esc(w.name)} <small>${w.pos && w.pos !== "DEF" ? esc(w.pos) + " · " + esc(w.nfl) + " · " : ""}${st}</small></span><b>${f1(pts)}</b></li>`;
